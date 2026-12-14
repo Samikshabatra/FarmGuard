@@ -1,0 +1,24 @@
+# Quantization-aware fine-tune of res112_kd: INT8 rounding of weights and activations is
+# simulated during training, so the exported INT8 model should lose less against float.
+inherit: res112_kd.yaml
+experiment: res112_kd_qat
+
+classes:
+  # Thresholds from scripts/tune_thresholds.py on val: elephant/deer 0.50/0.50 passes 71% / 60%
+  # of elephant / deer frames with 6.9% false alarms (res112_combo at 0.60/0.50: 57% / 34%, 7.1%).
+  - {name: elephant, alert_level: 3, threshold: 0.50}
+  - {name: deer, alert_level: 2, threshold: 0.50}
+  - {name: human, alert_level: 1, threshold: 0.70}
+  - {name: empty, alert_level: 0, threshold: 0.70}
+
+torch_train:
+  init: res112_kd
+  qat: true
+  epochs: 20
+  lr: 0.0001
+  warmup_epochs: 1
+  ema_decay: 0.998
+
+export:
+  tflite_path: models/farmguard112q_int8.tflite
+  header_path: firmware/farmguard_esp32/model_data.h   # current firmware
