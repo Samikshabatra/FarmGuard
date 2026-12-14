@@ -1,0 +1,20 @@
+# Quantization-aware fine-tune of res112_phone2_kd.
+inherit: res112_phone2_kd.yaml
+experiment: res112_phone2_qat
+
+classes:   # thresholds as res112_kd_qat until re-tuned on val
+  - {name: elephant, alert_level: 3, threshold: 0.50}
+  - {name: deer, alert_level: 2, threshold: 0.50}
+  - {name: human, alert_level: 1, threshold: 0.70}
+  - {name: empty, alert_level: 0, threshold: 0.70}
+
+torch_train:
+  init: res112_phone2_kd
+  qat: true
+  epochs: 20
+  lr: 0.0001
+  warmup_epochs: 1
+
+export:
+  tflite_path: models/farmguard112q2_int8.tflite
+  header_path: models/model_data_res112_phone2_qat.h
