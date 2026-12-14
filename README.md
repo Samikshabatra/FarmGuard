@@ -246,3 +246,133 @@ Live demo tips:
   The simulator prints `siren: CRITICAL (elephant)` when it plays.
 
 Laptop-side Telegram photos: set `FARMGUARD_TG_TOKEN` and `FARMGUARD_TG_CHAT`, then add `--live`.
+
+## Results
+
+| Run | Data | Val macro recall | Elephant recall | False alarms (per-frame) | INT8 size | ESP32 latency |
+|---|---|---|---|---|---|---|
+| smoke | synthetic shapes | 0.53 (int8) | 0.71 | 0.00 | 301 KB | not measured yet |
+| baseline-trial | LILA, 350 train/class (500 downloaded) | 0.35 (int8) | 0.31 (night 0.16) | 0.11 | 301 KB | not measured yet |
+| baseline | LILA, crop-raider datasets only, matched empty/other mix, 17.5k train | 0.41 (int8; float 0.43) | 0.49 int8 (float 0.64; night 0.36) | 0.055 | 301 KB | not measured yet |
+| res128 | same data and split, 128x128 input | 0.47 (int8; float 0.47) | 0.51 int8 (night 0.35) | 0.062 | 301 KB, ~96 KB activations | not measured yet |
+| res128_elephant (does not fit the board) | as res128, checkpoint by 0.5 elephant + 0.5 macro - false alarms | 0.44 (int8; float 0.45) | 0.67 int8 (night 0.58) | 0.068 | 301 KB, ~96 KB activations | not measured yet |
+| res112_elephant | as res128_elephant at 112x112 | 0.43 (int8; float 0.43) | 0.52 int8 | 0.028 | 301 KB, arena 102,316 B on board | 589 ms/frame with ESP-NN (6.5 s with TFLM reference kernels) |
+| res112_human (firmware until 2026-12-05) | + human class: 3,000 COCO people, 3,000 COCO people-free scenes as empty, 150+100 own webcam frames (train only); LILA split unchanged; trained on GPU | 0.48 int8 (7 classes; float 0.49) | 0.73 int8 (float 0.73) | 0.034 (elephant threshold 0.60) | 302 KB, arena 102,316 B on board | 589 ms/frame |
+| res112_combo (firmware until 2026-12-14) | 4 classes (elephant, deer, human, empty): clear iNaturalist/COCO photos + LILA camera-trap frames, synthetic night; boar/monkey dropped | 0.66 int8 (4 classes; float 0.66) | 0.72 int8 (float 0.70) | 0.071 | 301 KB, arena 102,284 B on board | 589 ms/frame |
+| **res112_kd_qat (current firmware)** | same data, split and network as res112_combo; trained to convergence on GPU + distillation from a 224 px teacher + quantization-aware fine-tune | **0.77 int8** (float 0.77) | **0.78 int8** (float 0.76) | 0.069 (elephant/deer thresholds 0.50) | 301 KB, arena 102,284 B on board | 589 ms/frame |
+
+**Human class (res112_human, INT8, val):** 82% of COCO people are labelled human and none
+elephant; 1% of people-free COCO scenes are called elephant. Weak spot: real animals are still
+pulled toward elephant (other_animal -> elephant 26%, deer -> elephant 25% per frame), which is
+why the elephant threshold went up to 0.60. Boar/deer/monkey thresholds went down to 0.50
+(live deer photos scored 0.35-0.54 and never alerted at 0.70); see the comments in the config. Board vs laptop on 30 visits: alerts agree on 76 of
+79 frames, max probability gap 0.066.
+
+**Deer experiments (2026-12-04, not adopted; res112_human stays on the board).** Live demo deer
+(stock close-ups on a phone) were never recognised. The deer_antelope class turned out to be 39%
+blue wildebeest plus savanna gazelles, with ~265 real deer in 2,798 training images.
+
+| Model (INT8) | Change | Old val deer / boar / elephant / macro | Your 13 live deer frames | Your 9 live elephant frames |
+|---|---|---|---|---|
+| res112_human | (current firmware) | 0.27 / 0.35 / 0.73 / 0.48 | 0 deer | 6 elephant |
+| res112_deer | + 3,797 LILA deer cameras (`scripts/fetch_lila_extra.py`), wildebeest train cap 400 | 0.16 / 0.30 / 0.72 / 0.49 | 0 deer (now "human") | 3 |
+| res112_phone | + 2,400 phone-in-webcam composites (`scripts/make_composites.py`) | 0.14 / 0.19 / 0.64 / 0.44 | 0 deer | 4 |
+
+res112_deer did learn real camera-trap deer (new deer val 0.06 -> 0.36), but nothing moved the
+live phone deer. Read: deer is this model's weakest class even in its own domain (0.14-0.27
+per frame), so a 220k-parameter, 112 px grayscale network that fits the ESP32's ~110 KB arena
+has little room to spare, and training picks checkpoints for elephant. For the live demo, use
+the slideshow's camera-trap deer, which alert on the board. Old val = the same LILA+COCO val
+images for every model.
+
+**4 classes from clear photos (2026-12-05, res112_clear; not adopted, see the combined model below).** Elephant, deer,
+human, empty. Elephant and deer come only from clear, close photos: 3,200 iNaturalist deer
+(chital, sambar, muntjac, nilgai, blackbuck, red/white-tailed/roe deer) and 2,000 iNaturalist +
+1,695 COCO elephants, research grade, openly licensed, living animals, at most 10 per photographer
+(`scripts/fetch_clear_photos.py`; license and photographer kept per photo). Synthetic night
+(dark, grain, blur, flash fall-off) on 35% of training images. LILA empties keep their split;
+photographers never span splits. INT8: accuracy 0.784 (float 0.789), 301 KB, same arena.
+Same images for both models (`scripts/compare_models.py`, val only):
+
+| Set | n | Old 7-class (firmware): accuracy / elephant / deer / empty | 4-class clear: accuracy / elephant / deer / empty |
+|---|---|---|---|
+| Clear photos | 2,534 | 0.49 / 0.30 / 0.11 / 0.62 | **0.78 / 0.76 / 0.78 / 0.80** |
+| Live phone demo frames (hand-labelled) | 30 | 0.47 / 0.67 / 0.00 / 1.00 | **0.73 / 0.67 / 0.62 / 1.00** |
+| Real camera trap, day | 2,130 | **0.49 / 0.74** / 0.21 / 0.55 | 0.36 / 0.14 / 0.17 / **0.89** |
+| Real camera trap, night | 489 | **0.27 / 0.64** / 0.09 / 0.18 | 0.25 / 0.01 / 0.21 / **0.90** |
+
+Clear photos teach what a clear elephant or deer looks like, and that is what a phone photo held
+up to the webcam shows. They do not teach what a real camera trap sees: a dark, grainy, partly
+hidden animal. Synthetic night is not enough; the model calls those frames empty.
+
+**Combined: clear photos + camera-trap frames, 4 classes (res112_combo; firmware until 2026-12-14).**
+Clear photos teach what the animal looks like; camera-trap frames (day and real night) teach
+what it looks like to a trap. Training data: the clear photos above plus LILA elephants and
+deer/antelope (incl. the extra real-deer cameras; wildebeest capped at 400 in train), LILA/COCO
+empty, COCO/webcam human. Every image keeps the split it has in every earlier manifest (checked:
+0 changes against the res112_human, res112_deer and res112_clear manifests), so no model is scored on another's training images.
+INT8: accuracy 0.616 (float 0.617), elephant recall 0.72, 301 KB, arena 102,284 B, 589 ms/frame.
+Board vs laptop on 64 val images: top-1 agrees 62/64, max probability gap 0.054.
+
+| Set (val, INT8) | Old 7-class: acc / elephant / deer / empty | Clear only | **Combined** |
+|---|---|---|---|
+| Clear photos (2,534) | 0.49 / 0.30 / 0.11 / 0.62 | 0.78 / 0.76 / 0.78 / 0.80 | 0.69 / 0.70 / 0.59 / 0.68 |
+| Camera trap, day (2,130) | 0.49 / 0.74 / 0.21 / 0.55 | 0.36 / 0.14 / 0.17 / 0.89 | **0.56 / 0.75 / 0.32 / 0.65** |
+| Camera trap, night (489) | 0.27 / 0.64 / 0.09 / 0.18 | 0.25 / 0.01 / 0.21 / 0.90 | **0.51 / 0.63 / 0.39 / 0.69** |
+| Live phone demo (30 frames) | 0.47 / 0.67 / 0.00 / 1.00 | 0.73 / 0.67 / 0.62 / 1.00 | 0.60 / 0.56 / 0.38 / 1.00 |
+
+The combined model is the only one that is at least as good as the old one on every set, and it
+nearly doubles night accuracy (0.27 -> 0.51: night deer 0.09 -> 0.39, night empty 0.18 -> 0.69,
+night elephant kept at 0.63). The clear-only model is better on clear phone photos but
+nearly blind to real camera traps. Boar and monkey are no longer modelled (they will be called
+one of the four classes).
+
+**Better training, distillation, QAT (2026-12-14, res112_kd_qat; current firmware).** Same
+219k-parameter network, data and split as res112_combo, so RAM and latency do not change. The
+old model was undertrained, not limited by quantization (float 0.617, INT8 0.616): early stopping
+ended it after 10 fine-tune epochs, with training accuracy (0.63) still rising. Steps
+(`scripts/train_torch.py`, PyTorch twin of the Keras model, 4 s per epoch instead of 42 s):
+
+1. `res112_long`: up to 100 epochs, cosine learning rate, trainable BatchNorm, averaged weights.
+2. `teacher_a75_224`: MobileNet alpha 0.75 at 224 px, 0.840 val accuracy. Laptop only.
+3. `res112_kd`: the small network also learns the teacher's soft predictions.
+4. `res112_kd_qat`: 20 epochs with INT8 rounding simulated during training.
+
+| INT8, val | res112_combo | res112_long | res112_kd | **res112_kd_qat** | teacher (float, 224 px) |
+|---|---|---|---|---|---|
+| Accuracy (float) | 0.616 (0.617) | 0.740 (0.749) | 0.744 (0.753) | **0.753 (0.747)** | 0.840 |
+| Elephant recall | 0.721 | 0.727 | 0.772 | **0.779** | 0.836 |
+| Clear photos | 0.69 | **0.78** | 0.76 | 0.77 | |
+| Camera trap, day | 0.56 | 0.70 | 0.72 | **0.73** | |
+| Camera trap, night | 0.51 | 0.73 | 0.71 | **0.74** | |
+| Live webcam 2026-12-04 (30 frames) | 0.60 | **0.67** | 0.63 | 0.60 | |
+| Live webcam 2026-12-14 (34 frames) | 0.71 | 0.71 | 0.85 | **0.91** | |
+
+Weak spots: deer on the older live frames (4 of 13; res112_long got 7), and night empty frames
+(0.51, was 0.69). res112_long was rejected because it called a person in front of the webcam
+"elephant" in 3 events of the 2026-12-14 run. The checkpoint, thresholds and the choice between
+models were all made on val, so expect somewhat lower numbers on the untouched test split.
+Thresholds come from `scripts/tune_thresholds.py`. Board vs laptop on 64 val frames: top-1 64/64,
+max probability gap 0.031.
+
+**Deer close-ups on a phone (2026-12-14, stopped before training finished).** The missed live deer
+are close-ups on a hand-held phone, which the model calls human; training has no animal on a
+phone. `configs/res112_phone2_base.yaml` builds such composites, with a teacher model keeping only
+zooms that show the animal, and `teacher_phone2`, `res112_phone2_kd` and `res112_phone2_qat` are
+the training steps. Not trained: live deer detection was judged good enough.
+
+**Bigger-model test (2026-12-05, not adopted).** TFLM needs the activations in one contiguous
+block, and the ESP32's free heap is split into ~110 KB regions, so the arena is capped near
+106 KB whatever the model. Peak activations were estimated from layer shapes (calibrated on
+res112_human: 102,160 B estimated vs 102,316 B measured on the board); only lower-resolution,
+wider networks fit. Same data and split as res112_human, INT8, val:
+
+| Model | Arena (est.) | Model size | Speed (est.) | Accuracy | Macro recall | Elephant recall | False alarms |
+|---|---|---|---|---|---|---|---|
+| res112_human (alpha 0.25, 112 px; firmware) | 102 KB | 302 KB | 589 ms | 0.506 | 0.480 | 0.727 | 0.060 |
+| res80_a50 (alpha 0.5, 80 px) | 105 KB | 964 KB | ~1.1 s | 0.473 | 0.449 | 0.627 | 0.059 |
+| res64_a75 (alpha 0.75, 64 px) | 102 KB | 2,009 KB | ~1.6 s | 0.487 | 0.481 | 0.647 | 0.061 |
+
+Resolution matters more than width here: animals in camera-trap frames are small, and 3.8x to
+8.3x the parameters did not make up for 80 or 64 px. Combinations that would help (alpha 0.5 at
+96-112 px: est. 151-204 KB arena) need a board with PSRAM, such as an ESP32-S3 or WROVER module.
