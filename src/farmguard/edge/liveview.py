@@ -2,13 +2,21 @@
 
 The ESP32 needs ~0.6 s per frame, so anything that only updates after inference looks frozen.
 Here the camera's reader thread pushes every frame (~30 fps), with the newest decision drawn
-on top, independent of the board. Open the page in a browser next to the dashboard.
+on top, independent of the board.
+
+    /            this video full screen
+    /stream      annotated video (status bar, guide box, alert banner)
+    /clean       the bare camera picture; the dashboard draws its own overlays
+    /state.json  status text, guide box and current alert
+    /silence     POST: stop the laptop siren
 """
 
 from __future__ import annotations
 
+import json
 import threading
 import time
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
@@ -37,7 +45,9 @@ class LiveView:
         self.alert_hold_s = alert_hold_s
         self.roi = roi  # guide box = what the model sees
         self._cond = threading.Condition()
-        self._jpeg: bytes | None = None
+        self._jpegs: dict[str, bytes] = {}
+        self._clean_clients = 0  # the bare picture is only encoded while someone watches it
+        self.on_silence: Callable[[], None] | None = None
         self._seq = 0
         self._last_push = 0.0
         self.status = "waiting for motion"
@@ -51,7 +61,15 @@ class LiveView:
                 pass
 
             def do_GET(self) -> None:  # noqa: N802 - http.server API name
-                if self.path != "/stream":
+                if self.path == "/state.json":
+                    body = json.dumps(view.state()).encode()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                if self.path not in ("/stream", "/clean"):
                     self.send_response(200)
                     self.send_header("Content-Type", "text/html")
                     self.end_headers()
@@ -60,12 +78,14 @@ class LiveView:
                 self.send_response(200)
                 self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
                 self.end_headers()
+                clean = self.path == "/clean"
+                view._count_clean(clean)
                 seen = 0
                 try:
                     while True:
                         with view._cond:
                             view._cond.wait_for(lambda s=seen: view._seq > s, timeout=5.0)
-                            jpeg, seen = view._jpeg, view._seq
+                            jpeg, seen = view._jpegs.get(self.path), view._seq
                         if jpeg is None:
                             continue
                         self.wfile.write(
@@ -77,11 +97,37 @@ class LiveView:
                         )
                 except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                     return
+                finally:
+                    view._count_clean(clean, -1)
+
+            def do_POST(self) -> None:  # noqa: N802 - http.server API name
+                # The header keeps other web pages from calling this (it forces a preflight).
+                ok = self.path == "/silence" and self.headers.get("X-FarmGuard") == "1"
+                if ok and view.on_silence:
+                    view.on_silence()
+                self.send_response(204 if ok else 403)
+                self.end_headers()
 
         self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
         self.server.daemon_threads = True
         self.url = f"http://localhost:{port}/"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def _count_clean(self, clean: bool, step: int = 1) -> None:
+        if clean:
+            with self._cond:
+                self._clean_clients += step
+
+    def state(self) -> dict[str, object]:
+        """Status for the dashboard. ``frame_age`` is None until the first camera frame."""
+        now = time.monotonic()
+        alert = self._alert if self._alert and now < self._alert[2] else None
+        return {
+            "status": self.status,
+            "roi": self.roi,
+            "frame_age": round(now - self._last_push, 2) if self._seq else None,
+            "alert": {"text": alert[0], "level": alert[1]} if alert else None,
+        }
 
     def set_status(self, text: str) -> None:
         self.status = text
@@ -120,13 +166,19 @@ class LiveView:
                 cv2.rectangle(img, (0, 0), (w - 1, h - 1), color, 24)
             cv2.rectangle(img, (0, 0), (w, 44), color, -1)
             cv2.putText(img, text, (10, 31), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2)
-        ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 75])
-        if not ok:
-            return
+        jpegs = {"/stream": self._encode(img)}
+        if self._clean_clients:
+            jpegs["/clean"] = self._encode(frame_bgr)
         with self._cond:
-            self._jpeg = buf.tobytes()
+            self._jpegs = jpegs
             self._seq += 1
             self._cond.notify_all()
+
+    def _encode(self, img: np.ndarray) -> bytes:
+        ok, buf = self.cv2.imencode(".jpg", img, [self.cv2.IMWRITE_JPEG_QUALITY, 75])
+        if not ok:
+            raise RuntimeError("JPEG encoding failed")
+        return buf.tobytes()
 
     def close(self) -> None:
         self.server.shutdown()
