@@ -1,0 +1,16 @@
+# Teacher for distillation: 9x wider network (alpha 0.75) at 224 px. Never runs on the ESP32.
+inherit: res112_long.yaml
+experiment: teacher_a75_224
+
+model:
+  input_size: 224
+  alpha: 0.75
+  dropout: 0.3
+
+torch_train:
+  epochs: 40
+  batch_size: 64
+  lr: 0.0005
+  weight_decay: 0.02
+  label_smoothing: 0.1
+  mixup_alpha: 0.2
