@@ -1,0 +1,55 @@
+# 4 classes, clear photos (2026-12-05): "take clear photos which understand
+# elephant and deer". Elephant and deer come from clear, close photos (iNaturalist research
+# grade + COCO), not from blurry far-away camera-trap frames. Human/empty as in res112_human.
+# Night: the model is grayscale, and training adds synthetic night versions (augment.night);
+# real night camera-trap frames are evaluated separately (never trained on).
+# Boar/monkey/other animals are not modelled any more: they will be called one of these four.
+inherit: res112_human.yaml
+experiment: res112_clear
+
+classes:
+  # Order = model output index. Thresholds start like res112_human; tuned on val later.
+  - {name: elephant, alert_level: 3, threshold: 0.60}
+  - {name: deer, alert_level: 2, threshold: 0.50}
+  - {name: human, alert_level: 1, threshold: 0.70}
+  - {name: empty, alert_level: 0, threshold: 0.70}
+
+data:
+  manifest: data/processed/manifest_clear.csv
+  arrays: data/processed/arrays_112_clear.npz
+  # LILA rows keep their location split; only these classes are kept from LILA (empty scenes).
+  main_keep_classes: [empty]
+  clear_photos:                     # scripts/fetch_clear_photos.py
+    csv: data/interim/clear_photos.csv
+    per_user: 10                    # photos per photographer per query (variety)
+    coco_annotations_zip: data/raw/coco/annotations_trainval2017.zip
+    coco_min_area: 0.10             # largest elephant box >= 10% of the photo
+    inat_queries:
+      - {name: India deer, class: deer, quota: 1400, params: {taxon_id: 42158, place_id: 6681}}
+      - {name: sambar, class: deer, quota: 300, params: {taxon_id: 75053}}
+      - {name: muntjac, class: deer, quota: 200, params: {taxon_id: 42185}}
+      - {name: nilgai, class: deer, quota: 300, params: {taxon_id: 42426}}
+      - {name: blackbuck, class: deer, quota: 300, params: {taxon_id: 42416}}
+      - {name: red deer, class: deer, quota: 300, params: {taxon_id: 204113}}
+      - {name: white-tailed deer, class: deer, quota: 200, params: {taxon_id: 42223}}
+      - {name: roe deer, class: deer, quota: 200, params: {taxon_id: 42182}}
+      - {name: Asian elephant, class: elephant, quota: 1500, params: {taxon_id: 43697}}
+      - {name: African elephant, class: elephant, quota: 500, params: {taxon_id: 43694}}
+  extra_sources:
+    - {csv: data/interim/coco_downloaded.csv, split: auto}
+    - {csv: data/interim/webcam.csv, split: train}
+    - {csv: data/interim/clear_photos.csv, split: auto}
+
+train:
+  augment:
+    # Synthetic night on a share of training images: dark, low contrast, grainy, soft, with
+    # a flash hot-spot falling off to the edges (what an IR camera trap at night looks like).
+    night:
+      p: 0.35
+      darken: [0.15, 0.5]           # brightness scale
+      noise_std: 14.0
+      blur_p: 0.5
+      falloff: [0.3, 0.8]           # edge darkening of the flash/IR spot
+
+export:
+  tflite_path: models/farmguard112c_int8.tflite
