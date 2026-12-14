@@ -49,8 +49,7 @@ def main() -> int:
     side = {
         8765: [py, "-m", "http.server", "8765", "--bind", "0.0.0.0"]
         + ["--directory", "runs/demo_slideshow"],
-        8501: [py, "-m", "streamlit", "run", "dashboard/app.py"]
-        + ["--server.headless", "true", "--server.port", "8501"],
+        8501: [py, "dashboard/serve.py", "--port", "8501"],
     }
     children = []
     for port, cmd in side.items():
