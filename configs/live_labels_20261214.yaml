@@ -1,0 +1,6 @@
+# Hand labels (by eye) for the live webcam run runs/live/20261214-170457, motion_<n> -> true class.
+# Left out: 3, 4, 6, 11, 20 (phone half in view, dark, or scene unclear).
+elephant: [5, 9, 17, 22]
+deer: [12, 14, 15]
+human: [1, 2, 7, 8, 10, 13, 16, 18, 19, 21, 23, 24, 25, 26, 27, 28, 29]
+empty: [30]
