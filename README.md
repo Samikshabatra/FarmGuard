@@ -188,3 +188,61 @@ CLI alternative (`--clean` is needed after editing `build_opt.h`; the build cach
 ```powershell
 & "$env:LOCALAPPDATA\Programs\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe" compile --clean --fqbn esp32:esp32:esp32 --upload -p COM5 firmware\farmguard_esp32
 ```
+
+## Simulate
+
+**One command for the whole live demo** (board + webcam + dashboard + phone slideshow):
+
+```powershell
+.venv\Scripts\python.exe scripts\start_demo.py
+```
+
+It always uses the model behind `configs/current.yaml` (now `res112_kd_qat`), which is also the
+default of `simulate.py`. The board reports its model name and id at start-up, and `simulate.py`
+stops if that is not the same model. Live view http://localhost:8766, dashboard
+http://localhost:8501, slideshow port 8765. Older models are kept in `models/archive/`; move a
+model's files back to `models/` to use its config again.
+
+```powershell
+# laptop only (no board): replay held-out sequences through the INT8 model
+.venv\Scripts\python.exe scripts\simulate.py --backend local --split val
+# hardware-in-the-loop: the ESP32 does inference + decision
+.venv\Scripts\python.exe scripts\simulate.py --backend serial --port COM5 --split val
+# live: phone camera (IP Webcam app) -> laptop -> ESP32 -> LED + Telegram
+.venv\Scripts\python.exe scripts\simulate.py --backend serial --port COM5 --source camera --camera http://PHONE_IP:8080/video --live --events 0
+# board-triggered: touch the GPIO4 wire, the laptop captures a burst
+.venv\Scripts\python.exe scripts\simulate.py --backend serial --port COM5 --source camera --camera http://PHONE_IP:8080/video --trigger board
+# dashboard (live camera preview + alerts)
+.venv\Scripts\python.exe -m streamlit run dashboard\app.py
+```
+
+Live demo tips:
+- The phone and the laptop must be on the same WiFi.
+- In IP Webcam, tap "Start server" and use the `http://...:8080` address it shows, plus `/video`.
+- The motion gate plays the PIR: anything that changes the scene starts a 3-frame burst.
+- Point the phone at photos on a screen. `scripts/make_demo_slideshow.py` writes
+  `runs/demo_slideshow/index.html`: val photos (never test), kept only if the INT8 model alerts
+  on that single photo by itself (each slide is one photo), one slide every 10 s; open it full
+  screen (F11). Rebuild it whenever the firmware model changes
+  (`--config configs/res112_kd_qat.yaml --per-class 4 --clear`; `--clear` takes the animal slides
+  from clear iNaturalist/COCO photos). Current set: 12 slides; on the board all 8 animal slides
+  alert (elephant p 0.79-0.99, deer 0.60-1.00) and no empty slide raises a warning. With only the laptop
+  webcam, serve that folder (`python -m http.server 8765 --directory runs/demo_slideshow`)
+  and open it on a phone held up to the webcam.
+- Photo held up to a webcam: the animal must fill most of what the model sees, as in a real
+  camera trap. Full-frame, a photo on a phone screen is a small patch among hands and room, and
+  res112_human (correctly) calls it empty or human. Run with `--roi 0.6` and hold the phone
+  sideways so the photo fills the green guide box: the model sees only that box.
+- After motion, the camera waits for a still picture (`edge.camera_still_s`, at most
+  `camera_settle_max_s`; the live view says "hold still") before the 3-frame burst. Without it,
+  bursts caught the phone mid-move (one frame elephant, the next a hand), the 2-of-3 vote failed,
+  and neither the LED nor the siren fired. Hold the photo still in the box for about 2 s.
+- Smooth video with the board's verdict drawn on top: http://localhost:8766 (the simulator
+  serves it; `--view-port 0` turns it off).
+- Laptop siren on warning/critical alerts (camera source and `--live`; `--no-siren` mutes it):
+  elephant = 7 s continuous wail, boar/deer/monkey = 5 s two-tone hi-lo (`edge.siren_seconds`).
+  Turn the laptop volume up: the sound files are full scale, the system volume is the limit.
+  Human alerts are log-only (alert level 1), so people never sound the siren.
+  The simulator prints `siren: CRITICAL (elephant)` when it plays.
+
+Laptop-side Telegram photos: set `FARMGUARD_TG_TOKEN` and `FARMGUARD_TG_CHAT`, then add `--live`.
