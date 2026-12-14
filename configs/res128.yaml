@@ -1,0 +1,14 @@
+# Same data, split and training as baseline; only the input resolution changes (96 -> 128).
+# Distant elephants get ~1.8x more pixels; on-device compute and activation memory grow ~1.8x
+# (peak live activations ~96 KB vs ~54 KB, inside the firmware's 140 KB arena).
+inherit: baseline.yaml
+experiment: res128
+
+data:
+  arrays: data/processed/arrays_128.npz
+
+model:
+  input_size: 128
+
+export:
+  tflite_path: models/farmguard128_int8.tflite
