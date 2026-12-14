@@ -1,0 +1,130 @@
+# FarmGuard baseline experiment. Every hyperparameter lives here: change the config, not the code.
+experiment: baseline
+seed: 42
+
+classes:
+  # Order = model output index. Alert level: 3 critical (call + siren), 2 warn (SMS),
+  # 1 log only, 0 ignore. Threshold = min softmax score for a frame to count as a vote.
+  - {name: elephant, alert_level: 3, threshold: 0.50}
+  - {name: wild_boar, alert_level: 2, threshold: 0.70}
+  - {name: deer_antelope, alert_level: 2, threshold: 0.70}
+  - {name: primate, alert_level: 2, threshold: 0.70}
+  - {name: other_animal, alert_level: 0, threshold: 0.70}
+  - {name: empty, alert_level: 0, threshold: 0.70}
+  # No human class: LILA withholds photos of people for privacy (their URLs return 404).
+  # The human rules below still run, so people are never mislabelled as primate; those
+  # rows are dropped when the manifest is built.
+
+# LILA taxonomy -> FarmGuard class. First matching rule wins. Values are lower-case.
+taxonomy_rules:
+  - {class: human, field: species, values: [homo sapiens]}
+  - {class: human, field: common_name, values: [human, person, people]}
+  - {class: empty, field: common_name, values: [empty, blank]}
+  - {class: elephant, field: family, values: [elephantidae]}
+  - {class: wild_boar, field: family, values: [suidae]}
+  - {class: deer_antelope, field: family, values: [cervidae, tragulidae]}
+  - {class: deer_antelope, field: genus,
+     values: [boselaphus, antilope, tetracerus, gazella, aepyceros, tragelaphus, kobus,
+              redunca, eudorcas, nanger, connochaetes, alcelaphus, damaliscus, cephalophus]}
+  - {class: primate, field: order, values: [primates]}
+  - {class: other_animal, field: class, values: [mammalia]}
+  # LILA leaves taxonomy blank on empty frames; only original_label says so. Last, so any
+  # real animal label on the same row wins first.
+  - {class: empty, field: original_label, values: [empty, blank, nothing]}
+
+data:
+  lila_index_url: https://lila.science/public/lila_image_urls_and_labels.csv.zip
+  raw_dir: data/raw
+  index_csv: data/interim/lila_filtered.csv
+  images_dir: data/images
+  downloaded_csv: data/interim/downloaded.csv
+  manifest: data/processed/manifest.csv
+  arrays: data/processed/arrays.npz
+  url_column: url_gcp            # url_gcp | url_aws | url_azure
+  annotation_levels: [image, sequence]
+  # Only datasets that contain crop raiders. Frames from cameras with no elephant/boar/primate
+  # let the model learn "this camera = empty" instead of animals (trial run, 2026-12-03).
+  datasets:
+    - Snapshot Safari 2024 Expansion
+    - Snapshot Serengeti
+    - SWG Camera Traps
+    - Nkhotakota Camera Traps
+    - WCS Camera Traps
+  # These classes copy the dataset mix of the alert classes (alert_level >= 2).
+  match_dataset_mix: [empty, other_animal]
+  # Images kept per class when building the index (deterministic hash sampling).
+  max_per_class:
+    elephant: 6000
+    wild_boar: 4000
+    deer_antelope: 4000
+    primate: 3000
+    human: 3000
+    other_animal: 4000
+    empty: 4000
+  max_per_location_per_class: 300   # stops one busy camera dominating a class
+  night_hours: [19, 6]              # [start, end) local hour counts as night
+  stored_size: [256, 192]           # width, height of the cached grayscale JPEG
+  download_workers: 32
+  split_fractions: {train: 0.70, val: 0.15, test: 0.15}
+  min_per_class_eval: 30            # each class needs this many images in val and test
+
+model:
+  input_size: 96                    # square, grayscale
+  alpha: 0.25                       # MobileNetV1 width multiplier
+  dropout: 0.2
+  pretrained: true                  # ImageNet weights, first conv folded to 1 channel
+
+train:
+  batch_size: 64
+  head_epochs: 5
+  head_lr: 0.001
+  finetune_epochs: 25
+  finetune_lr: 0.0003
+  class_weighting: true
+  early_stop_patience: 6
+  checkpoint_metric: val_macro_recall   # best model by validation metric, not last epoch
+  # Weights for val_score (logged every epoch; used when checkpoint_metric is val_score).
+  checkpoint_score: {elephant_recall: 0.5, macro_recall: 0.5, false_alarm_rate: -1.0}
+  augment:
+    flip: true
+    zoom: 0.15
+    translate: 0.10
+    brightness: 0.25
+    contrast: 0.35
+    noise_std: 8.0                  # in 0-255 pixel units, mimics IR sensor noise
+    gamma_range: [0.6, 1.6]
+
+export:
+  representative_samples: 1500
+  tflite_path: models/farmguard_int8.tflite
+  # Not the firmware header: only the config behind configs/current.yaml may write that one.
+  header_path: models/model_data.h
+  max_model_kb: 350
+
+# Event-level evaluation: whole bursts of held-out sequences (scripts/build_events.py).
+events:
+  split: val                       # test stays untouched until the very end
+  max_per_class: 200               # seed sequences per class
+  manifest: data/processed/events_val.csv
+
+edge:
+  # Mirrored into model_data.h so firmware and simulator run the same decision logic.
+  vote_window: 3
+  votes_needed: 2
+  cooldown_s: 600
+  serial_baud: 921600
+  # Live camera demo (simulate.py --source camera): pause between burst frames, and
+  # re-arm pause after an event before motion can trigger the next one.
+  camera_burst_interval_s: 0.3
+  camera_rearm_s: 1.5
+  # After a trigger, wait until the picture is still this long (at most settle_max) before
+  # the burst, so the burst does not catch the photo/animal still moving into view.
+  camera_still_s: 0.5
+  camera_settle_max_s: 2.5
+  # Laptop siren length per alert level (3 critical = elephant, 2 warning).
+  siren_seconds: {3: 7.0, 2: 5.0}
+
+tracking:
+  runs_dir: runs
+  wandb: false
+  wandb_project: farmguard
