@@ -1,0 +1,18 @@
+# The ESP32-size network, continued from res112_kd, taught by teacher_phone2.
+inherit: res112_phone2_base.yaml
+experiment: res112_phone2_kd
+
+torch_train:
+  init: res112_kd
+  epochs: 80
+  warmup_epochs: 2
+  label_smoothing: 0.0
+  mixup_alpha: 0.2
+  teacher:
+    experiments: [teacher_phone2]
+    weight: 0.85
+    temperature: 2.0
+
+export:
+  tflite_path: models/farmguard112k2_int8.tflite
+  header_path: models/model_data_res112_phone2_kd.h
