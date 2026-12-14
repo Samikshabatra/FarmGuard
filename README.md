@@ -376,3 +376,11 @@ wider networks fit. Same data and split as res112_human, INT8, val:
 Resolution matters more than width here: animals in camera-trap frames are small, and 3.8x to
 8.3x the parameters did not make up for 80 or 64 px. Combinations that would help (alpha 0.5 at
 96-112 px: est. 151-204 KB arena) need a board with PSRAM, such as an ESP32-S3 or WROVER module.
+
+## Tests and lint
+
+```powershell
+.venv\Scripts\python.exe -m pytest
+.venv\Scripts\python.exe -m ruff check .
+.venv\Scripts\python.exe -m ruff format --check .
+```
