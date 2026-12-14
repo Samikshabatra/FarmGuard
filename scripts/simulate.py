@@ -169,6 +169,7 @@ def main() -> int:
             on_status=view.set_status if view else None,
         )
         if view:
+            view.on_silence = siren.stop if siren else None
             print(f"Live video: {view.url}")
         events = iter(camera)
 
