@@ -1,0 +1,36 @@
+# res112_combo trained properly: same data, split, network, RAM and latency. res112_combo stopped
+# after 10 fine-tune epochs with training accuracy still rising (0.63) and below val accuracy,
+# i.e. undertrained. This run: long cosine schedule, trainable BatchNorm, weight averaging.
+inherit: res112_combo.yaml
+experiment: res112_long
+
+train:
+  checkpoint_metric: val_macro_recall   # 4 balanced classes; elephant priority = its threshold
+
+torch_train:                            # scripts/train_torch.py
+  hires_size: 224
+  hires_arrays: data/processed/arrays_224_combo_trainval.npz
+  init: imagenet                        # or an experiment name, to continue from its checkpoint
+  qat: false
+  epochs: 100
+  batch_size: 128
+  lr: 0.001
+  warmup_epochs: 3
+  weight_decay: 0.00005
+  ema_decay: 0.998
+  label_smoothing: 0.05
+  mixup_alpha: 0.0
+  bn_train: true
+  teacher: null
+  augment:
+    scale: [0.7, 1.15]                  # part of the frame shown (zoom in / out)
+    translate: 0.10
+    brightness: 0.20
+    contrast: 0.35
+    noise_std: 12.0                     # maximum; each image gets a random share
+    gamma_range: [0.6, 1.6]
+    night: {p: 0.30, darken: [0.15, 0.5], blur_p: 0.4, falloff: [0.3, 0.8]}
+
+export:
+  tflite_path: models/farmguard112l_int8.tflite
+  header_path: models/model_data_res112_long.h   # not the firmware header until adopted
