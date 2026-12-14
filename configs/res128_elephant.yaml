@@ -1,0 +1,12 @@
+# res128 with an elephant-first checkpoint: keep the epoch with the best
+# 0.5 * elephant_recall + 0.5 * macro_recall - false_alarm_rate (baseline train.checkpoint_score)
+# instead of the best macro recall. On the res128 log this picks elephant recall 0.67 / false
+# alarms 0.063 over 0.52 / 0.083, for 1 point less macro recall.
+inherit: res128.yaml
+experiment: res128_elephant
+
+train:
+  checkpoint_metric: val_score
+
+export:
+  tflite_path: models/farmguard128e_int8.tflite
