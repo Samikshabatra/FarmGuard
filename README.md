@@ -20,7 +20,7 @@ to 0.75 are under [Results](#results). The test split has not been used yet.
  │ LILA replay / webcam / phone  │  serial    │ 112x112 gray frame -> INT8 LUT  │
  │ motion gate (frame diff)      │──────────► │ TFLite Micro MobileNet          │
  │ resize -> 112x112 gray        │ ◄───────── │ 2-of-3 vote, per-class cooldown │
- │ Streamlit dashboard, Telegram │  JSON line │ LED siren (GPIO2), touch=PIR    │
+ │ Web dashboard, Telegram       │  JSON line │ LED siren (GPIO2), touch=PIR    │
  └───────────────────────────────┘            │ WiFi -> Telegram (optional)     │
                                               └─────────────────────────────────┘
 ```
@@ -32,7 +32,7 @@ to 0.75 are under [Results](#results). The test split has not been used yet.
 | Edge MCU | **Your ESP32** runs the real INT8 model and makes the decision |
 | Siren / strobe | Onboard blue LED (fast blink = elephant, slow = deer) + laptop siren |
 | LoRa / GSM | ESP32 WiFi -> Telegram message; laptop sends the photo |
-| Farmhouse gateway | Laptop dashboard (`dashboard/app.py`) |
+| Farmhouse gateway | Laptop dashboard (`dashboard/serve.py`, http://localhost:8501) |
 
 ## Classes and alert policy (configs/current.yaml)
 
@@ -212,9 +212,24 @@ model's files back to `models/` to use its config again.
 .venv\Scripts\python.exe scripts\simulate.py --backend serial --port COM5 --source camera --camera http://PHONE_IP:8080/video --live --events 0
 # board-triggered: touch the GPIO4 wire, the laptop captures a burst
 .venv\Scripts\python.exe scripts\simulate.py --backend serial --port COM5 --source camera --camera http://PHONE_IP:8080/video --trigger board
-# dashboard (live camera preview + alerts)
-.venv\Scripts\python.exe -m streamlit run dashboard\app.py
+# dashboard on its own
+.venv\Scripts\python.exe dashboard\serve.py
 ```
+
+### Dashboard
+
+Plain HTML, CSS and JavaScript in `dashboard/web/`, served by `src/farmguard/edge/console.py`
+(Python standard library). It only listens on this computer, because the photos come from your camera.
+
+- **Monitor**: live video at the camera's frame rate, the open warning, recent events, and the
+  day's frames, events, warnings and latency. **Acknowledge** closes a warning and stops the laptop siren.
+- **Events**: every camera event with its photo, by day and animal. Open one to see the three votes,
+  save it, or answer "What was really there?".
+- **Analytics**: visits per day and per hour, and how often the model was right in the events you checked.
+
+Field, camera and initials come from `configs/site.yaml`. Notes are stored next to each run in
+`runs/live/<session>/notes.json`. The dashboard shows today and yesterday (`history_days`); older
+runs stay on disk. Replay benchmarks are left out of the event list.
 
 Live demo tips:
 - The phone and the laptop must be on the same WiFi.
