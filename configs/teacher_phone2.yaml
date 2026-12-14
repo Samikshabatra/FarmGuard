@@ -1,0 +1,15 @@
+# teacher_a75_224 continued on the data with phone composites, so it can teach them.
+inherit: res112_phone2_base.yaml
+experiment: teacher_phone2
+
+model: {input_size: 224, alpha: 0.75, dropout: 0.3}
+
+torch_train:
+  init: teacher_a75_224
+  epochs: 25
+  batch_size: 64
+  lr: 0.0003
+  warmup_epochs: 1
+  weight_decay: 0.02
+  label_smoothing: 0.1
+  mixup_alpha: 0.2
