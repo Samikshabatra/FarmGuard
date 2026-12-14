@@ -1,0 +1,28 @@
+# Data, trained weights and run logs: never commit. Leading slashes matter: without them
+# src/farmguard/data and src/farmguard/models would be ignored too.
+/data/
+/models/
+/runs/
+/wandb/
+*.tflite
+*.keras
+*.npz
+# the model as a C array, written by scripts/export.py
+firmware/farmguard_esp32/model_data.h
+
+# secrets
+.env
+firmware/farmguard_esp32/secrets.h
+
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# local tools and build output
+.claude/
+/build/
