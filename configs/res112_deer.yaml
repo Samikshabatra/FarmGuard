@@ -1,0 +1,33 @@
+# res112_human + real deer (2026-12-04: the live demo never recognised deer).
+# deer_antelope was 39% blue wildebeest plus savanna gazelles, mostly small and far away; real
+# deer (Cervidae) were ~265 of 2,798 train images, and close-up deer photos scored deer <= 0.20.
+# Fix: add LILA deer from datasets with many cameras (SWG = Asian sambar/muntjac, already in the
+# mix; Idaho / AMMonitor / New Zealand = daytime and IR deer), with empty + other-animal frames
+# from the same new cameras, and cap wildebeest in train. LILA val/test do not move.
+inherit: res112_human.yaml
+experiment: res112_deer
+
+data:
+  manifest: data/processed/manifest_deer.csv
+  arrays: data/processed/arrays_112_deer.npz
+  lila_extra:                       # scripts/fetch_lila_extra.py
+    csv: data/interim/lila_deer.csv
+    max_per_location_per_class: 30  # many cameras, not many frames of one
+    # Moose and elk are Cervidae but look nothing like the deer that raid crops.
+    exclude_common_names: [moose, elk, roosevelt elk, tule elk, elk or deer]
+    quotas:                         # dataset -> class -> images (~4,000 total)
+      SWG Camera Traps: {deer_antelope: 1000}
+      Idaho Camera Traps: {deer_antelope: 600, empty: 200, other_animal: 200}
+      AMMonitor Camera Traps: {deer_antelope: 600, empty: 200, other_animal: 200}
+      Trail Camera Images of New Zealand Animals: {deer_antelope: 600, empty: 200, other_animal: 200}
+  # LILA train rows per common name above this are dropped (smallest hash kept); val/test keep
+  # every row so scores stay comparable with earlier models.
+  train_caps: {blue wildebeest: 400}
+  extra_sources:
+    - {csv: data/interim/coco_downloaded.csv, split: auto}
+    - {csv: data/interim/webcam.csv, split: train}
+    # auto: a camera already in the LILA split keeps its split; new cameras get their own.
+    - {csv: data/interim/lila_deer.csv, split: auto}
+
+export:
+  tflite_path: models/farmguard112d_int8.tflite
