@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FarmGuard</title>
+<link rel="icon" href="/logo.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<svg hidden>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M10.3 2.8h3.4l.5 2.6 1.9.8 2.2-1.5 2.4 2.4-1.5 2.2.8 1.9 2.6.5v3.4l-2.6.5-.8 1.9 1.5 2.2-2.4 2.4-2.2-1.5-1.9.8-.5 2.6h-3.4l-.5-2.6-1.9-.8-2.2 1.5-2.4-2.4 1.5-2.2-.8-1.9-2.6-.5v-3.4l2.6-.5.8-1.9-1.5-2.2 2.4-2.4 2.2 1.5 1.9-.8z" transform="translate(1.2 .3) scale(.9)"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 2.5V7M16 2.5V7"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h14v18l-7-5.2L5 21z"/></symbol>
+  <symbol id="i-go" viewBox="0 0 24 24"><path d="M3 12h18M14 5l7 7-7 7"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M21 12H3M10 5l-7 7 7 7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></symbol>
+</svg>
+
+<header class="top">
+  <a class="brand" href="#/monitor"><img src="/logo.svg" alt="" width="40" height="44">FarmGuard</a>
+  <nav aria-label="Pages">
+    <a href="#/monitor">Monitor</a>
+    <a href="#/events">Events</a>
+    <a href="#/analytics">Analytics</a>
+  </nav>
+  <div class="me">
+    <button class="icon" id="open-settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
+    <span class="initials" id="initials" aria-hidden="true"></span>
+  </div>
+</header>
+
+<main>
+  <section id="monitor" hidden>
+    <div class="head">
+      <h1>Field monitor</h1>
+      <p class="cam-state" id="cam-state" role="status"><i></i><span>Connecting</span></p>
+      <label class="day"><svg><use href="#i-cal"/></svg><span id="day-text"></span><input type="date" id="day" aria-label="Day to show"></label>
+    </div>
+
+    <div class="watch">
+      <figure class="camera" id="camera">
+        <img id="feed" alt="Live camera" hidden>
+        <img id="still" alt="" hidden>
+        <div class="roi" id="roi" hidden></div>
+        <div class="offline" id="offline" hidden>
+          <strong>Camera is off</strong>
+          <span>Start it from the project folder:</span>
+          <code>.venv\Scripts\python.exe scripts\start_demo.py</code>
+        </div>
+        <figcaption id="place"></figcaption>
+        <button class="icon full" id="full" aria-label="Full screen"><svg><use href="#i-full"/></svg></button>
+        <time id="clock"></time>
+        <div class="camera-right">
+          <span id="status"></span>
+          <div class="switch" id="view-switch" role="group" aria-label="Camera view" hidden>
+            <button data-view="live" aria-pressed="true">Live</button><button data-view="photo" aria-pressed="false">Warning photo</button>
+          </div>
+        </div>
+      </figure>
+
+      <aside>
+        <section class="warning" id="warning" aria-live="polite"></section>
+        <section>
+          <h2>Recent events</h2>
+          <ol class="recent" id="recent"></ol>
+          <a class="more" href="#/events" id="more" hidden>All events</a>
+        </section>
+      </aside>
+    </div>
+
+    <dl class="strip" id="strip"></dl>
+  </section>
+
+  <section id="events" hidden>
+    <div class="head"><h1>Events</h1><p class="count" id="events-count"></p></div>
+    <div class="filters">
+      <label class="day"><svg><use href="#i-cal"/></svg><span id="events-day-text">All days</span><select id="events-day" aria-label="Day"></select></label>
+      <div class="switch light" id="kind" role="group" aria-label="What was seen"></div>
+      <label class="check"><input type="checkbox" id="only-saved">Saved only</label>
+    </div>
+    <div id="wall"></div>
+  </section>
+
+  <section id="analytics" hidden>
+    <div class="head"><h1>Analytics</h1><div class="switch light" id="period" role="group" aria-label="Period"></div></div>
+    <dl class="strip" id="totals"></dl>
+    <div class="charts">
+      <section><h2>Visits per day</h2><div id="per-day"></div></section>
+      <section><h2>Time of day</h2><div id="per-hour"></div></section>
+      <section><h2>Your checks</h2><div id="checks"></div></section>
+      <section><h2>Model in use</h2><dl class="facts" id="facts"></dl></section>
+    </div>
+  </section>
+</main>
+
+<dialog id="review" aria-labelledby="review-title">
+  <div class="review-photo"><img id="review-img" alt=""></div>
+  <div class="review-side">
+    <button class="icon close" data-close aria-label="Close"><svg><use href="#i-x"/></svg></button>
+    <h2 id="review-title"></h2>
+    <p id="review-when"></p>
+    <ol class="votes" id="votes"></ol>
+    <div id="verdict"></div>
+    <div class="review-nav">
+      <button class="icon" id="newer" aria-label="Newer event"><svg><use href="#i-back"/></svg></button>
+      <button class="icon" id="older" aria-label="Older event"><svg><use href="#i-go"/></svg></button>
+      <button class="icon save" id="review-save"><svg><use href="#i-save"/></svg></button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="settings" aria-labelledby="settings-title">
+  <form method="dialog">
+    <button class="icon close" aria-label="Close"><svg><use href="#i-x"/></svg></button>
+    <h2 id="settings-title">Settings</h2>
+    <label>Field name<input name="field" maxlength="30"></label>
+    <label>Camera name<input name="camera" maxlength="20"></label>
+    <label>Your initials<input name="initials" maxlength="3"></label>
+    <label class="check"><input type="checkbox" name="mono">Show photos and video in black and white, as the model sees them</label>
+    <label class="check"><input type="checkbox" name="guide">Outline the area the model looks at</label>
+  </form>
+</dialog>
+
+<div id="tip" role="tooltip" hidden></div>
+<p id="toast" role="alert" hidden></p>
+<script src="/app.js"></script>
+</body>
+</html>
