@@ -1,0 +1,50 @@
+# Better deer, 2026-12-14. res112_kd_qat still called phone-held deer close-ups "human": no
+# training image had an animal on a hand-held phone, and the only frames from the demo webcam
+# were people and the empty room. Adds composites of TRAIN-split photos on a phone, in front of
+# webcam frames and COCO people/rooms, including zoomed-in animals. Every class is shown on a
+# phone, so "phone in a hand" alone says nothing. Val and test are exactly those of res112_combo.
+# (res112_phone tried this in December on the undertrained 7-class model and got worse.)
+inherit: res112_long.yaml
+experiment: res112_phone2_base
+
+data:
+  manifest: data/processed/manifest_phone2.csv
+  arrays: data/processed/arrays_112_phone2.npz
+  composites:
+    csv: data/interim/composites_v2.csv
+    dir: composite_v2
+    split: train
+    photo_manifest: data/processed/manifest_combo.csv
+    photo_datasets: [iNaturalist, COCO 2017]     # clear photos, like the ones people show
+    background_classes: [empty, human]
+    coco_backgrounds: 1500                       # besides the 250 webcam frames
+    checker: teacher_a75_224                     # keeps only zooms where it sees the animal
+    checked_classes: [deer, elephant]
+    min_score: 0.7
+    per_class: {deer: 2600, elephant: 1600, human: 600, empty: 1000}
+    look: &look {phone_height: [0.9, 1.9], photo_crop: [0.45, 1.0], max_rotation_deg: 15.0}
+  composites_val:                                # scoring only, never trained on
+    csv: data/interim/composites_v2_val.csv
+    dir: composite_v2_val
+    split: val
+    photo_manifest: data/processed/manifest_combo.csv
+    photo_datasets: [iNaturalist, COCO 2017]
+    background_classes: [empty, human]
+    coco_backgrounds: 600
+    checker: teacher_a75_224
+    checked_classes: [deer, elephant]
+    min_score: 0.7
+    per_class: {deer: 400, elephant: 300, human: 150, empty: 150}
+    look: *look
+  extra_sources:
+    - {csv: data/interim/coco_downloaded.csv, split: auto}
+    - {csv: data/interim/webcam.csv, split: train}
+    - {csv: data/interim/clear_photos.csv, split: auto}
+    - {csv: data/interim/lila_deer.csv, split: auto}
+    - {csv: data/interim/composites_v2.csv, split: train}
+
+torch_train:
+  hires_arrays: data/processed/arrays_224_phone2_trainval.npz
+
+edge:
+  demo_roi: 0.6
