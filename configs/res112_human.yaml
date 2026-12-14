@@ -1,0 +1,41 @@
+# res112_elephant + a human class (2026-12-04: the live webcam demo labelled people
+# and rooms as animals, often elephant, because the model had never seen either).
+# LILA withholds human photos, so people come from COCO 2017 (+ the user's own webcam frames);
+# COCO scenes without people go to "empty" so COCO photo style alone cannot mean "human".
+# LILA rows keep exactly their previous location split; extra sources are split on their own.
+inherit: res112_elephant.yaml
+experiment: res112_human
+
+classes:
+  # Order = model output index (same as before, human appended).
+  # 0.60, not 0.50: this model calls more animals "elephant". On the 1,200 val visits,
+  # 0.50/0.60/0.70/0.80 gave elephant visits alerted 0.48/0.40/0.30/0.24 and false alarms
+  # 0.080/0.043/0.035/0.018 (old 6-class model at 0.50: 0.34 and 0.028).
+  - {name: elephant, alert_level: 3, threshold: 0.60}
+  # Warning classes at 0.50 (was 0.70): live deer photos scored 0.35-0.54 and never alerted.
+  # On the 1,200 val visits 0.70/0.60/0.50 gave crop-raider visits alerted 0.16/0.18/0.23
+  # (deer 0.15/0.18/0.23, boar 0.07/0.12/0.20) and false alarms 0.043/0.050/0.062.
+  - {name: wild_boar, alert_level: 2, threshold: 0.50}
+  - {name: deer_antelope, alert_level: 2, threshold: 0.50}
+  - {name: primate, alert_level: 2, threshold: 0.50}
+  - {name: other_animal, alert_level: 0, threshold: 0.70}
+  - {name: empty, alert_level: 0, threshold: 0.70}
+  - {name: human, alert_level: 1, threshold: 0.70}   # log only: the farmer walking by is no threat
+
+data:
+  manifest: data/processed/manifest_human.csv
+  arrays: data/processed/arrays_112_human.npz
+  coco:
+    annotations_zip: data/raw/coco/annotations_trainval2017.zip
+    human_images: 3000
+    empty_images: 3000
+    min_person_area: 0.05           # largest person box >= 5% of the image
+    csv: data/interim/coco_downloaded.csv
+  webcam_csv: data/interim/webcam.csv   # scripts/capture_webcam.py
+  # Extra (non-LILA) sources. split: auto = own seeded split, train = training only.
+  extra_sources:
+    - {csv: data/interim/coco_downloaded.csv, split: auto}
+    - {csv: data/interim/webcam.csv, split: train}
+
+export:
+  tflite_path: models/farmguard112h_int8.tflite
