@@ -1,0 +1,24 @@
+# Tiny synthetic run: proves the whole pipeline (data -> train -> INT8 -> header -> simulate)
+# in a couple of minutes without downloading LILA. Inherits everything else from baseline.
+inherit: baseline.yaml
+experiment: smoke
+
+data:
+  images_dir: data/synthetic/images
+  downloaded_csv: data/synthetic/downloaded.csv
+  manifest: data/synthetic/manifest.csv
+  arrays: data/synthetic/arrays.npz
+  min_per_class_eval: 5
+
+train:
+  batch_size: 32
+  head_epochs: 3
+  finetune_epochs: 8
+  early_stop_patience: 4
+
+export:
+  representative_samples: 50
+  tflite_path: models/smoke_int8.tflite
+
+edge:
+  cooldown_s: 5
