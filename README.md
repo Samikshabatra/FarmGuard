@@ -150,3 +150,41 @@ Smoke run without LILA (synthetic shapes, about 3 minutes):
 - **Night flag:** a timestamp between 19:00 and 06:00, or a grayscale (IR) frame if there is no timestamp.
 - **Per-class cap and per-location cap**, chosen by deterministic hash sampling, so the same
   config always gives the same dataset.
+
+## Flash the ESP32
+
+### Measured on the ESP32-WROOM-32 (2026-12-04)
+- The biggest single RAM block is ~110 KB (106,480 B arena after a 4 KB margin); static .bss
+  space is smaller still. `res128_elephant` needs ~125 KB and fails `AllocateTensors`, so the
+  firmware runs `res112_elephant`: arena used 102,316 B, ~175 KB heap left for WiFi.
+- **With ESP-NN kernels: 589 ms per frame.** With TFLite Micro reference kernels
+  (`TensorFlowLite_ESP32` 1.0.0 or `tflm_esp32` 1.0.0) it was 6,496 ms, so ESP-NN is 11x faster.
+  No Arduino library ships ESP-NN for the plain ESP32 (`tflm_esp32` 2.0.0 is an ESP32-S3-only
+  binary), so `scripts/build_espnn_library.py` assembles one from Espressif's sources.
+- ESP-NN also matches the laptop better: max probability gap 0.06 (reference kernels: 0.2),
+  alert agreement 26 of 26 frames, top class 23 of 26. The old gap came from TFLite Micro's
+  reference kernels; desktop TFLite's reference kernels show the same gap.
+- ESP-NN's MAC16 assembly kernels (`CONFIG_NN_ESP32_MAC16`) need ~12 KB more scratch than the
+  board has free at 112 px, so `build_opt.h` uses ESP-NN's generic optimized C kernels instead.
+
+`model_data.h` holds whichever model was exported last (now `res112_kd_qat`, 4 classes). To switch back to 96 px,
+re-run `export.py --config configs/baseline.yaml`.
+
+1. Build the TFLM + ESP-NN Arduino library once (outside this project for the clones):
+   ```powershell
+   git clone --depth 1 https://github.com/espressif/esp-nn.git $HOME\esp-src\esp-nn
+   git clone --depth 1 https://github.com/espressif/esp-tflite-micro.git $HOME\esp-src\esp-tflite-micro
+   .venv\Scripts\python.exe -I scripts\build_espnn_library.py --esp-nn $HOME\esp-src\esp-nn --tflm $HOME\esp-src\esp-tflite-micro
+   ```
+   This writes `Documents\Arduino\libraries\farmguard_tflm_espnn` (tested with esp-nn 1.6.0,
+   esp-tflite-micro 1.4.4). Compile flags live in `firmware/farmguard_esp32/build_opt.h`.
+2. Arduino IDE: board **ESP32 Dev Module**, esp32 core 2.0.x (tested 2.0.10).
+3. Run `export.py` so that `firmware/farmguard_esp32/model_data.h` exists.
+4. Optional: copy `secrets.example.h` to `secrets.h`, then fill in 2.4 GHz WiFi and a Telegram bot token.
+5. Open `firmware/farmguard_esp32/farmguard_esp32.ino` and upload. In Serial Monitor at 921600 baud,
+   the board prints `{"t":"ready","arena_used":...}`.
+
+CLI alternative (`--clean` is needed after editing `build_opt.h`; the build cache ignores it):
+```powershell
+& "$env:LOCALAPPDATA\Programs\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe" compile --clean --fqbn esp32:esp32:esp32 --upload -p COM5 firmware\farmguard_esp32
+```
