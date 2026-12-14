@@ -1,0 +1,15 @@
+# Largest input that fits the plain ESP32-WROOM-32 (no PSRAM). Its biggest single heap block is
+# ~110 KB (106 KB usable arena). 128x128 needs ~125 KB (96 KB activations + ~27 KB interpreter
+# state) and fails AllocateTensors on the board; 112x112 needs ~102 KB.
+# Same data, split, training and elephant-first checkpoint as res128_elephant.
+inherit: res128_elephant.yaml
+experiment: res112_elephant
+
+data:
+  arrays: data/processed/arrays_112.npz
+
+model:
+  input_size: 112
+
+export:
+  tflite_path: models/farmguard112e_int8.tflite
