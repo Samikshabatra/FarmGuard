@@ -1,0 +1,34 @@
+# res112_deer + synthetic "photo on a phone held up to the webcam" frames (2026-12-04).
+# res112_deer learned real deer but called every phone-held deer "human": the only frames from
+# the demo webcam were people (human) and the empty room (empty), so "this webcam" meant
+# human/empty. Composites put TRAIN-split photos on a phone screen inside those webcam frames,
+# labelled with the photo's class (scripts/make_composites.py). Training only. This targets
+# the live demo; it does not make the model better in the field.
+inherit: res112_deer.yaml
+experiment: res112_phone
+
+data:
+  manifest: data/processed/manifest_phone.csv
+  arrays: data/processed/arrays_112_phone.npz
+  composites:
+    csv: data/interim/composites.csv
+    photo_manifest: data/processed/manifest_deer.csv   # photos come from its train split
+    background_classes: [empty, human]                 # your webcam frames
+    per_class:
+      elephant: 400
+      wild_boar: 400
+      deer_antelope: 500
+      primate: 400
+      other_animal: 400
+      empty: 300            # a phone showing an empty scene is still no threat
+  extra_sources:
+    - {csv: data/interim/coco_downloaded.csv, split: auto}
+    - {csv: data/interim/webcam.csv, split: train}
+    - {csv: data/interim/lila_deer.csv, split: auto}
+    - {csv: data/interim/composites.csv, split: train}
+
+edge:
+  demo_roi: 0.6             # simulate.py --roi used in the live demo
+
+export:
+  tflite_path: models/farmguard112p_int8.tflite
