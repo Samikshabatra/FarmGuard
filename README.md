@@ -92,3 +92,29 @@ mostly predicted primate). Animals are also often only a few pixels wide in a 96
   visits alerted 0.34 -> 0.46, elephant frames at night 0.35 -> 0.58, for false alarms 0.045 ->
   0.062 and weaker boar frames (0.44 -> 0.25). Elephants are the priority, so this is the model
   in `model_data.h` now.
+
+## Setup (Windows)
+
+```powershell
+uv sync --all-extras --python-preference only-system
+```
+
+On this PC, Windows Application Control blocks some unsigned DLLs: pandas 3.x, black, mypy and
+TFLite's calibration wrapper. Because of that:
+- pandas is pinned to 2.2.
+- Formatting uses `ruff format`.
+- Run tools as `.venv\Scripts\python.exe -m ...` (the uv-generated `.exe` shims are blocked too).
+- INT8 quantization runs in WSL automatically. One-time setup: `wsl -d Ubuntu -e bash scripts/setup_wsl.sh`
+
+Optional GPU training (RTX 5060 here):
+- Windows TensorFlow has no GPU support, and TF 2.20 has no kernels for Blackwell (sm_120)
+  GPUs, even in WSL. Every GPU op fails with `CUDA_ERROR_INVALID_HANDLE`.
+- `train.py --gpu` re-runs training in WSL with Keras's PyTorch backend instead. PyTorch cu128
+  supports sm_120.
+- One-time setup:
+  `wsl -d Ubuntu -e bash -lc '~/.local/bin/uv pip install --python ~/.farmguard-tf/bin/python --index-url https://download.pytorch.org/whl/cu128 torch'`.
+- Checked so far: PyTorch 2.11 trains a Keras MobileNet on `cuda:0`. No full experiment has
+  been trained this way yet; `configs/res112_elephant_gpu.yaml` is ready for the first one.
+  It writes separate outputs, so it can't overwrite the firmware model.
+- The `.keras` checkpoint does not depend on the backend, and export still runs on
+  TensorFlow (CPU).
