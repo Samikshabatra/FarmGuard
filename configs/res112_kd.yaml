@@ -1,0 +1,17 @@
+# res112_long + distillation: the student learns the 224 px teacher's soft predictions on the
+# same augmented image. Same network, RAM and latency on the ESP32.
+inherit: res112_long.yaml
+experiment: res112_kd
+
+torch_train:
+  epochs: 200
+  label_smoothing: 0.0
+  mixup_alpha: 0.2
+  teacher:
+    experiments: [teacher_a75_224]
+    weight: 0.8
+    temperature: 2.0
+
+export:
+  tflite_path: models/farmguard112k_int8.tflite
+  header_path: models/model_data_res112_kd.h
