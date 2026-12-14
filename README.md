@@ -118,3 +118,35 @@ Optional GPU training (RTX 5060 here):
   It writes separate outputs, so it can't overwrite the firmware model.
 - The `.keras` checkpoint does not depend on the backend, and export still runs on
   TensorFlow (CPU).
+
+## Pipeline
+
+```powershell
+# 1. LILA index (~870 MB download) -> balanced, class-mapped index
+.venv\Scripts\python.exe scripts\build_index.py --config configs\baseline.yaml --download
+# 2. Images -> 256x192 grayscale cache (~10 KB each, resumable)
+.venv\Scripts\python.exe scripts\download_images.py --config configs\baseline.yaml
+# 3. Night flags, location split, 96x96 arrays
+.venv\Scripts\python.exe scripts\prepare_dataset.py --config configs\baseline.yaml
+# 4. Train (best checkpoint by val macro recall)
+.venv\Scripts\python.exe scripts\train.py --config configs\baseline.yaml
+# 5. INT8 export + float-vs-int8 check + firmware/farmguard_esp32/model_data.h
+.venv\Scripts\python.exe scripts\export.py --config configs\baseline.yaml
+# 6. Report on val (test only once, at the very end)
+.venv\Scripts\python.exe scripts\evaluate.py --config configs\baseline.yaml --split val
+```
+
+Event-level check (whole camera-trap bursts from the val split):
+`build_events.py --config configs/baseline.yaml`, then
+`simulate.py --config configs/baseline.yaml --event-set --events 0 --quiet`.
+
+Smoke run without LILA (synthetic shapes, about 3 minutes):
+`prepare_dataset.py --config configs\smoke.yaml --synthetic`, then `train.py`, `export.py` and
+`simulate.py` with `configs\smoke.yaml`.
+
+### Data rules
+- **Split by camera location**, never randomly. Frames from one camera share background and
+  often the same animal, so a random split leaks.
+- **Night flag:** a timestamp between 19:00 and 06:00, or a grayscale (IR) frame if there is no timestamp.
+- **Per-class cap and per-location cap**, chosen by deterministic hash sampling, so the same
+  config always gives the same dataset.
