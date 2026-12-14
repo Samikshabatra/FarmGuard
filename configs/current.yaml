@@ -1,0 +1,5 @@
+# The one model in use: backend, live demo and ESP32 firmware all follow this file.
+# To adopt a new model: point `inherit` at its config, give that config
+# `export.header_path: firmware/farmguard_esp32/model_data.h`, run export.py, flash the board.
+# simulate.py refuses to run if the board holds a different model than this one.
+inherit: res112_kd_qat.yaml
