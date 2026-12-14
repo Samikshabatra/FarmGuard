@@ -1,0 +1,9 @@
+# res112_elephant retrained on the NVIDIA GPU (scripts/train.py --gpu: WSL + Keras PyTorch backend).
+# Same data, split, model and checkpoint rule; separate outputs so the firmware model
+# (res112_elephant, firmware/farmguard_esp32/model_data.h) is not overwritten.
+inherit: res112_elephant.yaml
+experiment: res112_elephant_gpu
+
+export:
+  tflite_path: models/farmguard112e_gpu_int8.tflite
+  header_path: models/model_data_gpu.h
