@@ -141,3 +141,11 @@ class Siren:
         winsound.PlaySound(str(self.files[level]), winsound.SND_FILENAME | winsound.SND_ASYNC)
         self._until, self._level = now + self.seconds[level], level
         return True
+
+    def stop(self) -> None:
+        """Silence the siren (the dashboard's Acknowledge button)."""
+        if sys.platform == "win32":
+            import winsound
+
+            winsound.PlaySound(None, 0)
+        self._until, self._level = 0.0, 0
