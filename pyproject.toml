@@ -19,7 +19,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dashboard = ["streamlit>=1.35"]
 tracking = ["wandb>=0.17"]
 
 [dependency-groups]
