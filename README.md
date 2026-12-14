@@ -33,3 +33,62 @@ to 0.75 are under [Results](#results). The test split has not been used yet.
 | Siren / strobe | Onboard blue LED (fast blink = elephant, slow = deer) + laptop siren |
 | LoRa / GSM | ESP32 WiFi -> Telegram message; laptop sends the photo |
 | Farmhouse gateway | Laptop dashboard (`dashboard/app.py`) |
+
+## Classes and alert policy (configs/current.yaml)
+
+| Class | Alert | Threshold |
+|---|---|---|
+| elephant | 3 critical (fast LED, 7 s siren) | 0.50 |
+| deer | 2 warning (slow LED, 5 s siren) | 0.50 |
+| human | 1 log only | 0.70 |
+| empty | 0 ignore | 0.70 |
+
+An alert needs 2 of the last 3 frames to agree. Each class then has a 10-minute cooldown. The
+firmware (`decide()`) and the simulator (`AlertPolicy`) apply exactly the same rules.
+
+The first models (`configs/baseline.yaml`, 6 classes: elephant, wild boar, deer/antelope, primate,
+other animal, empty) had no `human` class: LILA removes photos of people for privacy (their URLs return 404). The
+human taxonomy rules still run so people are not mislabelled as `primate`; those rows are dropped.
+
+### What the trial run showed
+The first LILA run learned camera style more than animals. `other_animal` comes largely from one
+fisheye New Zealand dataset, and boar and primates share SWG forest cameras (boar recall 0.01,
+mostly predicted primate). Animals are also often only a few pixels wide in a 96x96 full frame.
+
+### What the full baseline showed
+- Restricting to datasets that contain crop raiders, and matching the empty/other_animal dataset
+  mix, plus 8x more data: float val macro recall 0.35 -> 0.43, elephant 0.31 -> 0.64.
+- INT8 costs a lot here: float/INT8 top-1 agreement is only ~0.80, and elephant recall drops to
+  0.49. The TFLite quantization debugger shows the error spread over the whole network (keeping
+  the 4 worst layers in float only reaches 0.85 agreement), so the next fix is
+  quantization-aware training, not selective float layers. 1500 vs 400 calibration frames: no change.
+- Event level (what the farmer sees): `scripts/build_events.py` fetches every frame of 1,200 val
+  sequences (200 per class, 977 with a full 3-frame burst). Replayed with
+  `simulate.py --event-set --events 0`, default policy (elephant 0.50, others 0.70, 2 of 3):
+
+  | Model | Elephant visits alerted | ...at night | Crop-raider visits alerted | False alarms (calm visits) |
+  |---|---|---|---|---|
+  | float | 0.44 | 0.29 | 0.23 | 0.085 |
+  | INT8, 96x96 | 0.34 | 0.17 | 0.18 | 0.055 |
+  | INT8, 128x128 input (`configs/res128.yaml`) | 0.34 | 0.26 | 0.18 | 0.045 |
+  | INT8, 128x128, elephant-first checkpoint (`configs/res128_elephant.yaml`) | 0.46 | 0.31 | 0.19 | 0.062 |
+  | INT8, 112x112, elephant-first (`configs/res112_elephant.yaml`), laptop | 0.34 | 0.29 | 0.12 | 0.028 |
+  | same model **running on the ESP32** (ESP-NN, 589 ms/frame, all 3,600 frames over serial) | 0.33 | 0.29 | 0.11 | 0.030 |
+
+  | INT8, 7 classes with **human** (`configs/res112_human.yaml`, elephant 0.60, boar/deer/monkey 0.50; on the board until 2026-12-05), laptop | 0.41 | 0.31 | 0.23 | 0.062 |
+
+  On the board, 2 of the 199 elephant visits and 1 of the 400 calm visits get a different
+  alert than on the laptop; every other visit matches.
+
+  Lowering thresholds trades catches for false alarms (INT8, elephant threshold 0.30: elephant
+  0.45, false alarms 0.085). The model, not the policy, is the limit.
+- 128x128 input: same overall elephant catch, but better at night (elephant visits 0.26 vs
+  0.17; all crop raiders 0.21 vs 0.14), fewer false alarms, and a smaller INT8 loss (float/INT8
+  agreement 0.85 vs 0.80). Same 301 KB weights; activations ~96 KB vs ~54 KB, inside the 140 KB
+  arena. At elephant threshold 0.30: elephant 0.42, night 0.34, false alarms 0.058. This is the
+  best-macro-recall checkpoint passed over epochs with much higher elephant recall.
+- Elephant-first checkpoint (`train.checkpoint_score`: 0.5 elephant recall + 0.5 macro recall -
+  false alarm rate): same training run, epoch 11 instead of the last-best macro epoch. Elephant
+  visits alerted 0.34 -> 0.46, elephant frames at night 0.35 -> 0.58, for false alarms 0.045 ->
+  0.062 and weaker boar frames (0.44 -> 0.25). Elephants are the priority, so this is the model
+  in `model_data.h` now.
