@@ -1,0 +1,6 @@
+# Names shown in the dashboard. The Settings dialog can override them per browser.
+field: North field
+camera: Cam 01
+initials: SB
+# Days of history the dashboard shows, today included. Older runs stay on disk but are not loaded.
+history_days: 2
