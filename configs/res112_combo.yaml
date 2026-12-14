@@ -1,0 +1,23 @@
+# 4 classes, clear photos + real camera-trap frames (2026-12-05).
+# res112_clear learned clear elephants/deer (phone demo deer 0 -> 8/13) but lost real
+# camera-trap elephants (day 0.74 -> 0.14, night 0.64 -> 0.01). Clear photos teach what the
+# animal looks like; camera-trap frames teach what it looks like at night, dark and half hidden.
+# So both go in. LILA keeps its location split; the extra LILA deer cameras inherit it.
+inherit: res112_clear.yaml
+experiment: res112_combo
+
+data:
+  manifest: data/processed/manifest_combo.csv
+  arrays: data/processed/arrays_112_combo.npz
+  main_keep_classes: [elephant, deer_antelope, empty]
+  class_aliases: {deer_antelope: deer}
+  # Wildebeest were 39% of camera-trap "deer" and look nothing like deer (see res112_deer).
+  train_caps: {blue wildebeest: 400}
+  extra_sources:
+    - {csv: data/interim/coco_downloaded.csv, split: auto}
+    - {csv: data/interim/webcam.csv, split: train}
+    - {csv: data/interim/clear_photos.csv, split: auto}
+    - {csv: data/interim/lila_deer.csv, split: auto}   # real deer cameras (res112_deer)
+
+export:
+  tflite_path: models/farmguard112x_int8.tflite
