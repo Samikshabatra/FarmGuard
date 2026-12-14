@@ -1,0 +1,17 @@
+# Bigger-model test (2026-12-05): same data as res112_human, wider MobileNet at a
+# lower resolution so peak activations still fit the ESP32's ~106 KB arena (one contiguous heap
+# block; the free heap is split into ~110 KB regions). Estimated arena from layer shapes,
+# calibrated on res112_human (estimate 102,160 B vs 102,316 B measured on the board).
+inherit: res112_human.yaml
+experiment: res64_a75
+
+model:
+  input_size: 64
+  alpha: 0.75
+
+data:
+  manifest: data/processed/manifest_human_64.csv   # identical rows to manifest_human.csv
+  arrays: data/processed/arrays_64_human.npz
+
+export:
+  tflite_path: models/farmguard64a75_int8.tflite
